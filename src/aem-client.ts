@@ -3,7 +3,7 @@ import { fileURLToPath } from 'url';
 
 // Load .env from the project root regardless of the process working directory.
 // import.meta.url points to dist/aem-client.js, so ../ is the project root.
-dotenv.config({ path: fileURLToPath(new URL('../.env', import.meta.url)) });
+dotenv.config({ path: fileURLToPath(new URL('../.env', import.meta.url)), quiet: true });
 
 const AEM_AUTH_TYPE = process.env.AEM_AUTH_TYPE ?? 'basic'; // 'basic' | 'token'
 const AEM_USERNAME = process.env.AEM_USERNAME ?? '';

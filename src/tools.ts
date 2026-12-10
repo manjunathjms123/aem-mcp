@@ -44,10 +44,13 @@ function errorResult(message: string) {
 export function registerTools(server: McpServer): void {
   // ─── Diagnostics ───────────────────────────────────────────────────────────
 
-  server.tool(
+  server.registerTool(
     'aem_check_connection',
-    'Diagnose the AEM connection: tests authentication, identifies the current user and their group memberships, and checks read access to /content and /content/dam. Run this first if you are getting 403 errors.',
-    {},
+    {
+      description:
+        'Diagnose the AEM connection: tests authentication, identifies the current user and their group memberships, and checks read access to /content and /content/dam. Run this first if you are getting 403 errors.',
+      inputSchema: {},
+    },
     async () => {
       try {
         const result = await checkConnection();
@@ -60,13 +63,16 @@ export function registerTools(server: McpServer): void {
 
   // ─── Pages ─────────────────────────────────────────────────────────────────
 
-  server.tool(
+  server.registerTool(
     'aem_get_page',
-    'Get AEM page content and properties at the specified JCR path. Returns the full node tree.',
     {
-      page_path: z
-        .string()
-        .describe('JCR path of the page, e.g. /content/mysite/en/home'),
+      description:
+        'Get AEM page content and properties at the specified JCR path. Returns the full node tree.',
+      inputSchema: {
+        page_path: z
+          .string()
+          .describe('JCR path of the page, e.g. /content/mysite/en/home'),
+      },
     },
     async ({ page_path }) => {
       try {
@@ -78,13 +84,16 @@ export function registerTools(server: McpServer): void {
     }
   );
 
-  server.tool(
+  server.registerTool(
     'aem_list_pages',
-    'List direct child pages under an AEM path. Returns one level of children with their properties.',
     {
-      parent_path: z
-        .string()
-        .describe('JCR path of the parent node, e.g. /content/mysite/en'),
+      description:
+        'List direct child pages under an AEM path. Returns one level of children with their properties.',
+      inputSchema: {
+        parent_path: z
+          .string()
+          .describe('JCR path of the parent node, e.g. /content/mysite/en'),
+      },
     },
     async ({ parent_path }) => {
       try {
@@ -96,22 +105,25 @@ export function registerTools(server: McpServer): void {
     }
   );
 
-  server.tool(
+  server.registerTool(
     'aem_create_page',
-    'Create a new AEM page under the specified parent path using a page template.',
     {
-      parent_path: z
-        .string()
-        .describe('JCR path of the parent page, e.g. /content/mysite/en'),
-      page_name: z
-        .string()
-        .describe('URL-safe name for the new page (used in the path), e.g. my-new-page'),
-      template: z
-        .string()
-        .describe('Path to the page template, e.g. /conf/mysite/settings/wcm/templates/content-page'),
-      title: z
-        .string()
-        .describe('Human-readable title for the page'),
+      description:
+        'Create a new AEM page under the specified parent path using a page template.',
+      inputSchema: {
+        parent_path: z
+          .string()
+          .describe('JCR path of the parent page, e.g. /content/mysite/en'),
+        page_name: z
+          .string()
+          .describe('URL-safe name for the new page (used in the path), e.g. my-new-page'),
+        template: z
+          .string()
+          .describe('Path to the page template, e.g. /conf/mysite/settings/wcm/templates/content-page'),
+        title: z
+          .string()
+          .describe('Human-readable title for the page'),
+      },
     },
     async ({ parent_path, page_name, template, title }) => {
       try {
@@ -123,18 +135,21 @@ export function registerTools(server: McpServer): void {
     }
   );
 
-  server.tool(
+  server.registerTool(
     'aem_update_page',
-    'Update properties of an existing AEM page (e.g. title, description, tags). Targets jcr:content node.',
     {
-      page_path: z
-        .string()
-        .describe('JCR path of the page, e.g. /content/mysite/en/home'),
-      properties: z
-        .record(z.string())
-        .describe(
-          'Key/value map of JCR properties to update, e.g. {"jcr:title": "New Title", "jcr:description": "..."}'
-        ),
+      description:
+        'Update properties of an existing AEM page (e.g. title, description, tags). Targets jcr:content node.',
+      inputSchema: {
+        page_path: z
+          .string()
+          .describe('JCR path of the page, e.g. /content/mysite/en/home'),
+        properties: z
+          .record(z.string(), z.string())
+          .describe(
+            'Key/value map of JCR properties to update, e.g. {"jcr:title": "New Title", "jcr:description": "..."}'
+          ),
+      },
     },
     async ({ page_path, properties }) => {
       try {
@@ -146,17 +161,20 @@ export function registerTools(server: McpServer): void {
     }
   );
 
-  server.tool(
+  server.registerTool(
     'aem_delete_page',
-    'Delete an AEM page at the specified path. Use force=true to delete pages with child pages.',
     {
-      page_path: z
-        .string()
-        .describe('JCR path of the page to delete, e.g. /content/mysite/en/old-page'),
-      force: z
-        .boolean()
-        .optional()
-        .describe('If true, delete the page even if it has children. Defaults to false.'),
+      description:
+        'Delete an AEM page at the specified path. Use force=true to delete pages with child pages.',
+      inputSchema: {
+        page_path: z
+          .string()
+          .describe('JCR path of the page to delete, e.g. /content/mysite/en/old-page'),
+        force: z
+          .boolean()
+          .optional()
+          .describe('If true, delete the page even if it has children. Defaults to false.'),
+      },
     },
     async ({ page_path, force }) => {
       try {
@@ -168,17 +186,20 @@ export function registerTools(server: McpServer): void {
     }
   );
 
-  server.tool(
+  server.registerTool(
     'aem_replicate_page',
-    'Activate or deactivate (publish/unpublish) an AEM page to the publish instance.',
     {
-      page_path: z
-        .string()
-        .describe('JCR path of the page to replicate, e.g. /content/mysite/en/home'),
-      action: z
-        .enum(['Activate', 'Deactivate'])
-        .optional()
-        .describe('Replication action: Activate (publish) or Deactivate (unpublish). Defaults to Activate.'),
+      description:
+        'Activate or deactivate (publish/unpublish) an AEM page to the publish instance.',
+      inputSchema: {
+        page_path: z
+          .string()
+          .describe('JCR path of the page to replicate, e.g. /content/mysite/en/home'),
+        action: z
+          .enum(['Activate', 'Deactivate'])
+          .optional()
+          .describe('Replication action: Activate (publish) or Deactivate (unpublish). Defaults to Activate.'),
+      },
     },
     async ({ page_path, action }) => {
       try {
@@ -192,34 +213,37 @@ export function registerTools(server: McpServer): void {
 
   // ─── Search ────────────────────────────────────────────────────────────────
 
-  server.tool(
+  server.registerTool(
     'aem_search',
-    'Search AEM content using the QueryBuilder API. Supports full-text search, path filtering, and type filtering.',
     {
-      fulltext: z
-        .string()
-        .optional()
-        .describe('Full-text search term to find in content'),
-      path: z
-        .string()
-        .optional()
-        .describe('Restrict search to this JCR path, e.g. /content/mysite'),
-      type: z
-        .string()
-        .optional()
-        .describe('JCR node type filter, e.g. cq:Page, dam:Asset, nt:unstructured'),
-      limit: z
-        .number()
-        .optional()
-        .describe('Maximum number of results to return (default 20)'),
-      offset: z
-        .number()
-        .optional()
-        .describe('Number of results to skip for pagination (default 0)'),
-      orderby: z
-        .string()
-        .optional()
-        .describe('Property to sort results by, e.g. @jcr:created'),
+      description:
+        'Search AEM content using the QueryBuilder API. Supports full-text search, path filtering, and type filtering.',
+      inputSchema: {
+        fulltext: z
+          .string()
+          .optional()
+          .describe('Full-text search term to find in content'),
+        path: z
+          .string()
+          .optional()
+          .describe('Restrict search to this JCR path, e.g. /content/mysite'),
+        type: z
+          .string()
+          .optional()
+          .describe('JCR node type filter, e.g. cq:Page, dam:Asset, nt:unstructured'),
+        limit: z
+          .number()
+          .optional()
+          .describe('Maximum number of results to return (default 20)'),
+        offset: z
+          .number()
+          .optional()
+          .describe('Number of results to skip for pagination (default 0)'),
+        orderby: z
+          .string()
+          .optional()
+          .describe('Property to sort results by, e.g. @jcr:created'),
+      },
     },
     async ({ fulltext, path, type, limit, offset, orderby }) => {
       try {
@@ -233,13 +257,15 @@ export function registerTools(server: McpServer): void {
 
   // ─── Assets ────────────────────────────────────────────────────────────────
 
-  server.tool(
+  server.registerTool(
     'aem_get_asset',
-    'Get metadata and properties of a DAM asset at the specified path.',
     {
-      asset_path: z
-        .string()
-        .describe('JCR path of the asset, e.g. /content/dam/mysite/images/photo.jpg'),
+      description: 'Get metadata and properties of a DAM asset at the specified path.',
+      inputSchema: {
+        asset_path: z
+          .string()
+          .describe('JCR path of the asset, e.g. /content/dam/mysite/images/photo.jpg'),
+      },
     },
     async ({ asset_path }) => {
       try {
@@ -251,13 +277,15 @@ export function registerTools(server: McpServer): void {
     }
   );
 
-  server.tool(
+  server.registerTool(
     'aem_list_assets',
-    'List all DAM assets inside a given folder path.',
     {
-      folder_path: z
-        .string()
-        .describe('JCR path of the DAM folder, e.g. /content/dam/mysite/images'),
+      description: 'List all DAM assets inside a given folder path.',
+      inputSchema: {
+        folder_path: z
+          .string()
+          .describe('JCR path of the DAM folder, e.g. /content/dam/mysite/images'),
+      },
     },
     async ({ folder_path }) => {
       try {
@@ -269,13 +297,15 @@ export function registerTools(server: McpServer): void {
     }
   );
 
-  server.tool(
+  server.registerTool(
     'aem_get_asset_renditions',
-    'Get all available renditions (sizes/formats) for a DAM asset.',
     {
-      asset_path: z
-        .string()
-        .describe('JCR path of the asset, e.g. /content/dam/mysite/images/photo.jpg'),
+      description: 'Get all available renditions (sizes/formats) for a DAM asset.',
+      inputSchema: {
+        asset_path: z
+          .string()
+          .describe('JCR path of the asset, e.g. /content/dam/mysite/images/photo.jpg'),
+      },
     },
     async ({ asset_path }) => {
       try {
@@ -289,13 +319,15 @@ export function registerTools(server: McpServer): void {
 
   // ─── Content Fragments ─────────────────────────────────────────────────────
 
-  server.tool(
+  server.registerTool(
     'aem_get_content_fragment',
-    'Get the content and metadata of an AEM Content Fragment at the specified path.',
     {
-      fragment_path: z
-        .string()
-        .describe('JCR path of the content fragment, e.g. /content/dam/mysite/fragments/article-1'),
+      description: 'Get the content and metadata of an AEM Content Fragment at the specified path.',
+      inputSchema: {
+        fragment_path: z
+          .string()
+          .describe('JCR path of the content fragment, e.g. /content/dam/mysite/fragments/article-1'),
+      },
     },
     async ({ fragment_path }) => {
       try {
@@ -307,19 +339,22 @@ export function registerTools(server: McpServer): void {
     }
   );
 
-  server.tool(
+  server.registerTool(
     'aem_list_content_fragments',
-    'List Content Fragments in a DAM folder, optionally filtered by Content Fragment Model.',
     {
-      folder_path: z
-        .string()
-        .describe('JCR path of the DAM folder to search in, e.g. /content/dam/mysite/fragments'),
-      model_path: z
-        .string()
-        .optional()
-        .describe(
-          'Optional path to the Content Fragment Model to filter by, e.g. /conf/mysite/settings/dam/cfm/models/article'
-        ),
+      description:
+        'List Content Fragments in a DAM folder, optionally filtered by Content Fragment Model.',
+      inputSchema: {
+        folder_path: z
+          .string()
+          .describe('JCR path of the DAM folder to search in, e.g. /content/dam/mysite/fragments'),
+        model_path: z
+          .string()
+          .optional()
+          .describe(
+            'Optional path to the Content Fragment Model to filter by, e.g. /conf/mysite/settings/dam/cfm/models/article'
+          ),
+      },
     },
     async ({ folder_path, model_path }) => {
       try {
@@ -331,26 +366,29 @@ export function registerTools(server: McpServer): void {
     }
   );
 
-  server.tool(
+  server.registerTool(
     'aem_create_content_fragment',
-    'Create a new Content Fragment in AEM DAM using a specified Content Fragment Model.',
     {
-      parent_path: z
-        .string()
-        .describe('JCR path of the parent DAM folder, e.g. /content/dam/mysite/fragments'),
-      name: z
-        .string()
-        .describe('URL-safe name for the new fragment, e.g. my-article'),
-      model_path: z
-        .string()
-        .describe('Path to the Content Fragment Model, e.g. /conf/mysite/settings/dam/cfm/models/article'),
-      title: z
-        .string()
-        .describe('Title of the content fragment'),
-      description: z
-        .string()
-        .optional()
-        .describe('Optional description of the content fragment'),
+      description:
+        'Create a new Content Fragment in AEM DAM using a specified Content Fragment Model.',
+      inputSchema: {
+        parent_path: z
+          .string()
+          .describe('JCR path of the parent DAM folder, e.g. /content/dam/mysite/fragments'),
+        name: z
+          .string()
+          .describe('URL-safe name for the new fragment, e.g. my-article'),
+        model_path: z
+          .string()
+          .describe('Path to the Content Fragment Model, e.g. /conf/mysite/settings/dam/cfm/models/article'),
+        title: z
+          .string()
+          .describe('Title of the content fragment'),
+        description: z
+          .string()
+          .optional()
+          .describe('Optional description of the content fragment'),
+      },
     },
     async ({ parent_path, name, model_path, title, description }) => {
       try {
@@ -362,18 +400,20 @@ export function registerTools(server: McpServer): void {
     }
   );
 
-  server.tool(
+  server.registerTool(
     'aem_update_content_fragment',
-    'Update the properties or field values of an existing AEM Content Fragment.',
     {
-      fragment_path: z
-        .string()
-        .describe('JCR path of the content fragment, e.g. /content/dam/mysite/fragments/article-1'),
-      properties: z
-        .record(z.union([z.string(), z.array(z.string())]))
-        .describe(
-          'Key/value map of fragment properties to update. Values can be strings or arrays of strings for multi-value fields.'
-        ),
+      description: 'Update the properties or field values of an existing AEM Content Fragment.',
+      inputSchema: {
+        fragment_path: z
+          .string()
+          .describe('JCR path of the content fragment, e.g. /content/dam/mysite/fragments/article-1'),
+        properties: z
+          .record(z.string(), z.union([z.string(), z.array(z.string())]))
+          .describe(
+            'Key/value map of fragment properties to update. Values can be strings or arrays of strings for multi-value fields.'
+          ),
+      },
     },
     async ({ fragment_path, properties }) => {
       try {
