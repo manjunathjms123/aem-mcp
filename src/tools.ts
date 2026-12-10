@@ -20,10 +20,6 @@ import {
   getOsgiBundle,
   listOsgiConfigs,
   getOsgiConfig,
-  listUsers,
-  getUser,
-  listGroups,
-  getGroup,
   checkNewUsers,
 } from './aem-client.js';
 
@@ -427,112 +423,6 @@ export function registerTools(server: McpServer): void {
     async ({ fragment_path, properties }) => {
       try {
         const result = await updateContentFragment(fragment_path, properties);
-        return textResult(result);
-      } catch (err) {
-        return errorResult(String(err));
-      }
-    }
-  );
-
-  // ─── Users & Groups ─────────────────────────────────────────────────────────
-
-  server.registerTool(
-    'aem_list_users',
-    {
-      description:
-        'List AEM users via the Granite Security API. Returns authorizable ID, home path, and profile details.',
-      inputSchema: {
-        search: z
-          .string()
-          .optional()
-          .describe('Optional search term to filter users by name or ID.'),
-        limit: z
-          .number()
-          .optional()
-          .describe('Maximum number of users to return (default 50).'),
-        offset: z
-          .number()
-          .optional()
-          .describe('Pagination offset (default 0).'),
-        show_system_users: z
-          .boolean()
-          .optional()
-          .describe('Include AEM system/service users. Defaults to false.'),
-      },
-    },
-    async ({ search, limit, offset, show_system_users }) => {
-      try {
-        const result = await listUsers({ search, limit, offset, showSystemUsers: show_system_users });
-        return textResult(result);
-      } catch (err) {
-        return errorResult(String(err));
-      }
-    }
-  );
-
-  server.registerTool(
-    'aem_get_user',
-    {
-      description: 'Get details of a specific AEM user by their authorizable ID (username).',
-      inputSchema: {
-        user_id: z
-          .string()
-          .describe('The authorizable ID (username) of the user, e.g. "admin" or "john.doe".'),
-      },
-    },
-    async ({ user_id }) => {
-      try {
-        const result = await getUser(user_id);
-        return textResult(result);
-      } catch (err) {
-        return errorResult(String(err));
-      }
-    }
-  );
-
-  server.registerTool(
-    'aem_list_groups',
-    {
-      description:
-        'List AEM groups via the Granite Security API. Returns group ID, home path, and member count.',
-      inputSchema: {
-        search: z
-          .string()
-          .optional()
-          .describe('Optional search term to filter groups by name or ID.'),
-        limit: z
-          .number()
-          .optional()
-          .describe('Maximum number of groups to return (default 50).'),
-        offset: z
-          .number()
-          .optional()
-          .describe('Pagination offset (default 0).'),
-      },
-    },
-    async ({ search, limit, offset }) => {
-      try {
-        const result = await listGroups({ search, limit, offset });
-        return textResult(result);
-      } catch (err) {
-        return errorResult(String(err));
-      }
-    }
-  );
-
-  server.registerTool(
-    'aem_get_group',
-    {
-      description: 'Get details of a specific AEM group by its authorizable ID.',
-      inputSchema: {
-        group_id: z
-          .string()
-          .describe('The authorizable ID of the group, e.g. "administrators" or "content-authors".'),
-      },
-    },
-    async ({ group_id }) => {
-      try {
-        const result = await getGroup(group_id);
         return textResult(result);
       } catch (err) {
         return errorResult(String(err));
