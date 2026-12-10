@@ -65,8 +65,10 @@ AEM_ACCESS_TOKEN=<your-ims-access-token>
 To obtain an IMS access token for AEM Cloud Service:
 1. Go to [Adobe Developer Console](https://developer.adobe.com/console)
 2. Create a project and add the **AEM as a Cloud Service** API
-3. Use the **Service Account (JWT)** credentials to generate an access token
-4. Paste the bearer token value into `AEM_ACCESS_TOKEN`
+3. Create an **OAuth Server-to-Server** credential, then copy `AEM_CLIENT_ID`, `AEM_CLIENT_SECRET`, and `AEM_SCOPES` into `.env`
+4. Run `npm run get-token` to fetch a token and write it to `AEM_ACCESS_TOKEN`
+
+Adobe has deprecated the JWT (Service Account) credentials, so this server uses OAuth Server-to-Server only.
 
 ### 3. Build
 

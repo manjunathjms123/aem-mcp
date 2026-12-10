@@ -3,7 +3,7 @@ import { fileURLToPath } from 'url';
 
 // Load .env from the project root regardless of the process working directory.
 // import.meta.url points to dist/aem-client.js, so ../ is the project root.
-dotenv.config({ path: fileURLToPath(new URL('../.env', import.meta.url)) });
+dotenv.config({ path: fileURLToPath(new URL('../.env', import.meta.url)), quiet: true });
 
 const AEM_AUTH_TYPE = process.env.AEM_AUTH_TYPE ?? 'basic'; // 'basic' | 'token'
 const AEM_USERNAME = process.env.AEM_USERNAME ?? '';
@@ -101,7 +101,7 @@ async function getAuthHeader(): Promise<string> {
   return `Basic ${credentials}`;
 }
 
-async function aemRequest<T>(
+export async function aemRequest<T>(
   path: string,
   options: RequestInit = {}
 ): Promise<T> {
@@ -358,6 +358,149 @@ export async function replicatePage(
     throw new Error(`AEM replication error ${response.status}: ${body}`);
   }
   return { success: true, path, action };
+}
+
+// ─── Users & Groups ──────────────────────────────────────────────────────────
+
+export interface AuthorizableSearchParams {
+  search?: string;
+  limit?: number;
+  offset?: number;
+  showSystemUsers?: boolean;
+}
+
+export async function listUsers(params: AuthorizableSearchParams = {}): Promise<unknown> {
+  const q = new URLSearchParams({ type: 'user' });
+  if (params.search) q.set('query', params.search);
+  q.set('limit', String(params.limit ?? 50));
+  q.set('offset', String(params.offset ?? 0));
+  if (params.showSystemUsers) q.set('showSystemUsers', 'true');
+  return aemRequest(`/libs/granite/security/search/authorizables.json?${q.toString()}`);
+}
+
+export async function getUser(userId: string): Promise<unknown> {
+  const q = new URLSearchParams({ type: 'user', authorizableId: userId });
+  return aemRequest(`/libs/granite/security/search/authorizables.json?${q.toString()}`);
+}
+
+export async function listGroups(params: AuthorizableSearchParams = {}): Promise<unknown> {
+  const q = new URLSearchParams({ type: 'group' });
+  if (params.search) q.set('query', params.search);
+  q.set('limit', String(params.limit ?? 50));
+  q.set('offset', String(params.offset ?? 0));
+  return aemRequest(`/libs/granite/security/search/authorizables.json?${q.toString()}`);
+}
+
+export async function getGroup(groupId: string): Promise<unknown> {
+  const q = new URLSearchParams({ type: 'group', authorizableId: groupId });
+  return aemRequest(`/libs/granite/security/search/authorizables.json?${q.toString()}`);
+}
+
+// ─── OSGi Bundles ────────────────────────────────────────────────────────────
+
+interface OsgiBundlesResponse {
+  status: string;
+  s: number[]; // [total, active, fragment, resolved, installed]
+  data: Array<{
+    id: number;
+    name: string;
+    fragment: boolean;
+    stateRaw: number;
+    state: string;
+    version: string;
+    symbolicName: string;
+    category: string;
+  }>;
+}
+
+export async function listOsgiBundles(stateFilter?: string): Promise<unknown> {
+  const data = await aemRequest<OsgiBundlesResponse>('/system/console/bundles.json');
+  if (!stateFilter) return data;
+  const filtered = data.data.filter(
+    (b) => b.state.toLowerCase() === stateFilter.toLowerCase()
+  );
+  return {
+    status: data.status,
+    s: data.s,
+    total: data.data.length,
+    filtered: filtered.length,
+    data: filtered,
+  };
+}
+
+export async function getOsgiBundle(identifier: string): Promise<unknown> {
+  const isNumeric = /^\d+$/.test(identifier.trim());
+  if (isNumeric) {
+    return aemRequest(`/system/console/bundles/${identifier.trim()}.json`);
+  }
+  const data = await aemRequest<OsgiBundlesResponse>('/system/console/bundles.json');
+  const bundle = data.data.find(
+    (b) =>
+      b.symbolicName === identifier ||
+      b.symbolicName.toLowerCase().includes(identifier.toLowerCase()) ||
+      b.name.toLowerCase().includes(identifier.toLowerCase())
+  );
+  if (!bundle) {
+    throw new Error(`No bundle found matching: ${identifier}`);
+  }
+  return aemRequest(`/system/console/bundles/${bundle.id}.json`);
+}
+
+// ─── New-User Detection ───────────────────────────────────────────────────────
+
+import { readFileSync, writeFileSync, existsSync } from 'fs';
+import { fileURLToPath as _fileURLToPath2 } from 'url';
+import { join as _join } from 'path';
+
+const BASELINE_PATH = _join(
+  _fileURLToPath2(new URL('..', import.meta.url)),
+  '.aem-user-baseline.json'
+);
+
+interface UserEntry { id: string; home: string; }
+interface AuthorizableResponse { authorizables: Array<{ authorizableId: string; home: string }> }
+
+async function fetchAllUserIds(): Promise<UserEntry[]> {
+  const data = await aemRequest<AuthorizableResponse>(
+    '/libs/granite/security/search/authorizables.json?type=user&limit=500&showSystemUsers=true'
+  );
+  return (data.authorizables ?? []).map((u) => ({ id: u.authorizableId, home: u.home }));
+}
+
+export async function checkNewUsers(): Promise<unknown> {
+  const current = await fetchAllUserIds();
+  const currentIds = new Set(current.map((u) => u.id));
+
+  let baseline: UserEntry[] = [];
+  if (existsSync(BASELINE_PATH)) {
+    try { baseline = JSON.parse(readFileSync(BASELINE_PATH, 'utf-8')) as UserEntry[]; } catch { /* ignore */ }
+  }
+  const baselineIds = new Set(baseline.map((u) => u.id));
+
+  const newUsers = current.filter((u) => !baselineIds.has(u.id));
+  const removedUsers = baseline.filter((u) => !currentIds.has(u.id));
+
+  // Persist updated baseline
+  writeFileSync(BASELINE_PATH, JSON.stringify(current, null, 2), 'utf-8');
+
+  return {
+    checkedAt: new Date().toISOString(),
+    totalUsers: current.length,
+    newUsers,
+    removedUsers,
+    hasChanges: newUsers.length > 0 || removedUsers.length > 0,
+    baselineUpdated: true,
+  };
+}
+
+// ─── OSGi Configurations ─────────────────────────────────────────────────────
+
+export async function listOsgiConfigs(): Promise<unknown> {
+  return aemRequest('/system/console/configMgr.json');
+}
+
+export async function getOsgiConfig(pid: string): Promise<unknown> {
+  return aemRequest(`/system/console/configMgr/${encodeURIComponent(pid)}.json`);
 }
 
 // ─── Diagnostics ─────────────────────────────────────────────────────────────
