@@ -101,7 +101,7 @@ async function getAuthHeader(): Promise<string> {
   return `Basic ${credentials}`;
 }
 
-async function aemRequest<T>(
+export async function aemRequest<T>(
   path: string,
   options: RequestInit = {}
 ): Promise<T> {
@@ -358,6 +358,66 @@ export async function replicatePage(
     throw new Error(`AEM replication error ${response.status}: ${body}`);
   }
   return { success: true, path, action };
+}
+
+// ─── OSGi Bundles ────────────────────────────────────────────────────────────
+
+interface OsgiBundlesResponse {
+  status: string;
+  s: number[]; // [total, active, fragment, resolved, installed]
+  data: Array<{
+    id: number;
+    name: string;
+    fragment: boolean;
+    stateRaw: number;
+    state: string;
+    version: string;
+    symbolicName: string;
+    category: string;
+  }>;
+}
+
+export async function listOsgiBundles(stateFilter?: string): Promise<unknown> {
+  const data = await aemRequest<OsgiBundlesResponse>('/system/console/bundles.json');
+  if (!stateFilter) return data;
+  const filtered = data.data.filter(
+    (b) => b.state.toLowerCase() === stateFilter.toLowerCase()
+  );
+  return {
+    status: data.status,
+    s: data.s,
+    total: data.data.length,
+    filtered: filtered.length,
+    data: filtered,
+  };
+}
+
+export async function getOsgiBundle(identifier: string): Promise<unknown> {
+  const isNumeric = /^\d+$/.test(identifier.trim());
+  if (isNumeric) {
+    return aemRequest(`/system/console/bundles/${identifier.trim()}.json`);
+  }
+  const data = await aemRequest<OsgiBundlesResponse>('/system/console/bundles.json');
+  const bundle = data.data.find(
+    (b) =>
+      b.symbolicName === identifier ||
+      b.symbolicName.toLowerCase().includes(identifier.toLowerCase()) ||
+      b.name.toLowerCase().includes(identifier.toLowerCase())
+  );
+  if (!bundle) {
+    throw new Error(`No bundle found matching: ${identifier}`);
+  }
+  return aemRequest(`/system/console/bundles/${bundle.id}.json`);
+}
+
+// ─── OSGi Configurations ─────────────────────────────────────────────────────
+
+export async function listOsgiConfigs(): Promise<unknown> {
+  return aemRequest('/system/console/configMgr.json');
+}
+
+export async function getOsgiConfig(pid: string): Promise<unknown> {
+  return aemRequest(`/system/console/configMgr/${encodeURIComponent(pid)}.json`);
 }
 
 // ─── Diagnostics ─────────────────────────────────────────────────────────────
