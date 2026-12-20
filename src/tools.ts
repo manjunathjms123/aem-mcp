@@ -215,7 +215,7 @@ export function registerTools(server: McpServer): void {
           listOsgiBundles(),
           listPages('/content'),
           listAssets('/content/dam'),
-          listUsers(undefined, 1),
+          listUsers(undefined, 200),
           listGroups(undefined, 200),
         ]);
 
@@ -256,7 +256,14 @@ export function registerTools(server: McpServer): void {
           : { status: 'FAIL', error: ast.error };
 
         const usersSummary = allUsr.ok
-          ? { total: (allUsr.data as { returned?: number })?.returned ?? 0, status: 'PASS' }
+          ? (() => {
+              const u = allUsr.data as { returned?: number; users?: { principalName: string; type: string; disabled: boolean }[] };
+              return {
+                total: u.returned ?? 0,
+                accounts: (u.users ?? []).map(x => ({ name: x.principalName, type: x.type, disabled: x.disabled })),
+                status: 'PASS',
+              };
+            })()
           : { status: 'FAIL', error: allUsr.error };
 
         const groupsSummary = grp.ok
