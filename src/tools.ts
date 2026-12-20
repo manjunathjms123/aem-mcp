@@ -16,12 +16,10 @@ import {
   createContentFragment,
   updateContentFragment,
   replicatePage,
-  listOsgiBundles,
-  getOsgiBundle,
-  listOsgiConfigs,
-  getOsgiConfig,
   checkNewUsers,
+  listOsgiBundles,
 } from './aem-client.js';
+import { listUsers, listHumanUsers, listGroups } from './permission.js';
 
 function textResult(data: unknown) {
   return {
@@ -60,6 +58,129 @@ export function registerTools(server: McpServer): void {
       try {
         const result = await checkConnection();
         return textResult(result);
+      } catch (err) {
+        return errorResult(String(err));
+      }
+    }
+  );
+
+  server.registerTool(
+    'aem_sanity_check',
+    {
+      description:
+        'Run a full AEM instance sanity check. Tests connection and authentication, OSGi bundle health, /content page tree, DAM asset count, human user accounts, and groups — all in one call. Returns a consolidated pass/fail report.',
+      inputSchema: {},
+    },
+    async () => {
+      try {
+        const [connection, bundles, pages, assets, allUsers, humanUsers, groups] = await Promise.allSettled([
+          checkConnection(),
+          listOsgiBundles(),
+          listPages('/content'),
+          listAssets('/content/dam'),
+          listUsers(undefined, 1),     // total count only — limit 1 to keep it fast
+          listHumanUsers(),
+          listGroups(undefined, 200),
+        ]);
+
+        const get = (r: PromiseSettledResult<unknown>) =>
+          r.status === 'fulfilled' ? { ok: true, data: r.value } : { ok: false, error: String((r as PromiseRejectedResult).reason) };
+
+        const conn  = get(connection);
+        const bund  = get(bundles);
+        const pgs   = get(pages);
+        const ast   = get(assets);
+        const allUsr = get(allUsers);
+        const humUsr = get(humanUsers);
+        const grp   = get(groups);
+
+        // Summarise bundle counts
+        const bundleSummary = bund.ok
+          ? (() => {
+              const b = bund.data as { total?: number; s?: number[] };
+              const [total, active, fragment, resolved] = b.s ?? [];
+              const problems = (total ?? 0) - (active ?? 0) - (fragment ?? 0);
+              return { total, active, fragment, resolved, problems, status: problems === 0 ? 'PASS' : 'FAIL' };
+            })()
+          : { status: 'FAIL', error: bund.error };
+
+        // Summarise content pages (top-level keys that are cq:Page)
+        const pagesSummary = pgs.ok
+          ? (() => {
+              const tree = pgs.data as Record<string, { 'jcr:primaryType'?: string }>;
+              const sitePages = Object.entries(tree)
+                .filter(([, v]) => v?.['jcr:primaryType'] === 'cq:Page')
+                .map(([k]) => `/content/${k}`);
+              return { count: sitePages.length, paths: sitePages, status: 'PASS' };
+            })()
+          : { status: 'FAIL', error: pgs.error };
+
+        // Summarise assets
+        const assetsSummary = ast.ok
+          ? (() => {
+              const a = ast.data as { total?: number };
+              return { total: a.total ?? 0, status: 'PASS' };
+            })()
+          : { status: 'FAIL', error: ast.error };
+
+        // Summarise users — counts + human account details
+        const usersSummary = (() => {
+          const totalCount = allUsr.ok
+            ? (allUsr.data as { returned?: number })?.returned ?? 0
+            : null;
+          if (!humUsr.ok) return { status: 'FAIL', error: humUsr.error };
+          const h = humUsr.data as { returned?: number; users?: { principalName: string; disabled: boolean }[] };
+          const humanCount = h.returned ?? 0;
+          const disabled = (h.users ?? []).filter(x => x.disabled).map(x => x.principalName);
+          return {
+            total_users: totalCount,
+            human_users: humanCount,
+            system_users: totalCount !== null ? totalCount - humanCount : 'unknown',
+            human_accounts: (h.users ?? []).map(x => ({ name: x.principalName, disabled: x.disabled })),
+            disabled_accounts: disabled,
+            status: 'PASS',
+          };
+        })();
+
+        // Summarise groups
+        const groupsSummary = grp.ok
+          ? (() => {
+              const g = grp.data as { returned?: number; groups?: { principalName: string }[] };
+              return {
+                total: g.returned ?? 0,
+                groups: (g.groups ?? []).map(x => x.principalName),
+                status: 'PASS',
+              };
+            })()
+          : { status: 'FAIL', error: grp.error };
+
+        const connSummary = conn.ok
+          ? (() => {
+              const c = conn.data as { currentUser?: { authorizableId: string }; contentAccess?: { ok: boolean }; damAccess?: { ok: boolean } };
+              return {
+                user: c.currentUser?.authorizableId,
+                contentAccess: c.contentAccess?.ok,
+                damAccess: c.damAccess?.ok,
+                status: (c.contentAccess?.ok && c.damAccess?.ok) ? 'PASS' : 'FAIL',
+              };
+            })()
+          : { status: 'FAIL', error: conn.error };
+
+        const allPass = [connSummary, bundleSummary, pagesSummary, assetsSummary, usersSummary, groupsSummary]
+          .every(s => s.status === 'PASS');
+
+        return textResult({
+          overall: allPass ? 'PASS ✅' : 'FAIL ❌',
+          checks: {
+            connection: connSummary,
+            osgi_bundles: bundleSummary,
+            content_pages: pagesSummary,
+            dam_assets: assetsSummary,
+            users: usersSummary,
+            groups: groupsSummary,
+          },
+          tip: 'Use aem_get_group with a group name to drill into individual group membership details.',
+        });
       } catch (err) {
         return errorResult(String(err));
       }
@@ -447,94 +568,4 @@ export function registerTools(server: McpServer): void {
     }
   );
 
-  // ─── OSGi Bundles ───────────────────────────────────────────────────────────
-
-  server.registerTool(
-    'aem_list_osgi_bundles',
-    {
-      description:
-        'List all OSGi bundles from the AEM Felix console. Optionally filter by state: Active, Fragment, Resolved, Installed, Starting, Stopping.',
-      inputSchema: {
-        state: z
-          .string()
-          .optional()
-          .describe(
-            'Optional state filter. One of: Active, Fragment, Resolved, Installed, Starting, Stopping. Omit to return all bundles.'
-          ),
-      },
-    },
-    async ({ state }) => {
-      try {
-        const result = await listOsgiBundles(state);
-        return textResult(result);
-      } catch (err) {
-        return errorResult(String(err));
-      }
-    }
-  );
-
-  server.registerTool(
-    'aem_get_osgi_bundle',
-    {
-      description:
-        'Get detailed information about a specific OSGi bundle by its numeric ID or symbolic name (partial match supported).',
-      inputSchema: {
-        identifier: z
-          .string()
-          .describe(
-            'Bundle numeric ID (e.g. "42") or symbolic name / name substring (e.g. "com.day.cq.wcm.core" or "wcm.core").'
-          ),
-      },
-    },
-    async ({ identifier }) => {
-      try {
-        const result = await getOsgiBundle(identifier);
-        return textResult(result);
-      } catch (err) {
-        return errorResult(String(err));
-      }
-    }
-  );
-
-  // ─── OSGi Configurations ────────────────────────────────────────────────────
-
-  server.registerTool(
-    'aem_list_osgi_configs',
-    {
-      description:
-        'List all OSGi configurations from the AEM Felix ConfigurationManager. Returns PIDs, names, and whether each has an active configuration.',
-      inputSchema: {},
-    },
-    async () => {
-      try {
-        const result = await listOsgiConfigs();
-        return textResult(result);
-      } catch (err) {
-        return errorResult(String(err));
-      }
-    }
-  );
-
-  server.registerTool(
-    'aem_get_osgi_config',
-    {
-      description:
-        'Get the full configuration properties of a specific OSGi service by its PID (Persistent Identity), e.g. "com.day.cq.wcm.core.impl.page.PageManagerFactoryImpl".',
-      inputSchema: {
-        pid: z
-          .string()
-          .describe(
-            'The OSGi configuration PID, e.g. "org.apache.sling.engine.impl.SlingMainServlet" or a factory PID like "org.apache.sling.commons.log.LogManager.factory.config~error".'
-          ),
-      },
-    },
-    async ({ pid }) => {
-      try {
-        const result = await getOsgiConfig(pid);
-        return textResult(result);
-      } catch (err) {
-        return errorResult(String(err));
-      }
-    }
-  );
 }

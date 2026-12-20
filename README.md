@@ -4,6 +4,10 @@ A [Model Context Protocol](https://modelcontextprotocol.io) (MCP) server that co
 
 ## Features
 
+**Diagnostics & Health**
+- One-call full sanity check: connection, OSGi bundles, pages, assets, users, and groups
+- Connection health check: auth, CSRF token, content and DAM read access
+
 **Pages**
 - Get page content and properties
 - List child pages under any JCR path
@@ -29,10 +33,11 @@ A [Model Context Protocol](https://modelcontextprotocol.io) (MCP) server that co
 - Update content fragment fields (single and multi-value)
 
 **Users & Groups**
-- List AEM users via the Granite Security API
-- Get a specific user's profile and details
+- List all AEM users (human + system) via the Granite Security API
+- List human-only user accounts (excludes `rep:SystemUser` service accounts)
+- Get a specific user's profile, group memberships, and account status
 - List AEM groups
-- Get group membership details
+- Get group membership details (members + parent groups)
 - Detect newly created or removed user accounts (baseline diff)
 
 **OSGi / Felix Console**
@@ -40,10 +45,6 @@ A [Model Context Protocol](https://modelcontextprotocol.io) (MCP) server that co
 - Get detailed information for a specific bundle by ID or symbolic name
 - List all OSGi configurations
 - Get a specific OSGi configuration by PID
-
-**Diagnostics**
-- Full connection health check: auth, CSRF token, content and DAM read access
-- JWT token introspection (AEM Cloud Service)
 
 ## Prerequisites
 
@@ -128,6 +129,7 @@ Restart Claude Desktop after saving the configuration.
 ### Diagnostics
 | Tool | Description |
 |------|-------------|
+| `aem_sanity_check` | Full instance health check — connection, OSGi bundles, pages, assets, users (total/human/system counts), and groups in one call |
 | `aem_check_connection` | Tests auth, CSRF token, current user identity, and read access to `/content` and `/content/dam` |
 
 ### Pages
@@ -163,10 +165,11 @@ Restart Claude Desktop after saving the configuration.
 ### Users & Groups
 | Tool | Description |
 |------|-------------|
-| `aem_list_users` | List AEM users; supports search, pagination, and system-user filter |
-| `aem_get_user` | Get a specific user by authorizable ID |
+| `aem_list_users` | List all AEM users (human + system); supports search and pagination |
+| `aem_list_human_users` | List only human user accounts, excluding system/service users (`rep:SystemUser`) |
+| `aem_get_user` | Get a specific user: path, creation info, disabled status, profile, and group memberships |
 | `aem_list_groups` | List AEM groups; supports search and pagination |
-| `aem_get_group` | Get a specific group by authorizable ID |
+| `aem_get_group` | Get a specific group: member count, resolved members, and parent groups |
 | `aem_check_new_users` | Diff current users against a stored baseline — returns newly created and removed accounts |
 
 ### OSGi / Felix Console
@@ -181,6 +184,12 @@ Restart Claude Desktop after saving the configuration.
 
 Once connected, you can ask Claude things like:
 
+**Health & Diagnostics**
+- *"Run a sanity check on the AEM instance"*
+- *"Are there any OSGi bundles that aren't active?"*
+- *"List all OSGi bundles related to 'wcm'"*
+- *"Show me the configuration for org.apache.sling.engine.impl.SlingMainServlet"*
+
 **Pages & Content**
 - *"Show me all pages under /content/mysite/en"*
 - *"Create a page called 'About Us' at /content/mysite/en using the content-page template"*
@@ -194,14 +203,38 @@ Once connected, you can ask Claude things like:
 
 **Users & Groups**
 - *"List all AEM users"*
+- *"List human users only"*
+- *"Get details for the replication-receiver user"*
 - *"Show me the details for the administrators group"*
+- *"Who is in the content-authors group?"*
 - *"Check if any new users have been created since last time"*
 
-**OSGi / Health**
-- *"Run a sanity check on the AEM instance"*
-- *"Are there any OSGi bundles that aren't active?"*
-- *"Show me the configuration for org.apache.sling.engine.impl.SlingMainServlet"*
-- *"List all OSGi bundles related to 'wcm'"*
+## Sanity Check
+
+The `aem_sanity_check` tool runs 6 checks in parallel and returns a consolidated pass/fail report:
+
+| Check | What it verifies |
+|-------|-----------------|
+| `connection` | Auth user, CSRF token, /content access, /dam access |
+| `osgi_bundles` | Total / active / fragment / problem bundle count |
+| `content_pages` | Top-level `cq:Page` sites under /content |
+| `dam_assets` | Total asset count in /content/dam |
+| `users` | Total users, human users, system users, disabled accounts |
+| `groups` | Total group count and all group names |
+
+Use `aem_get_group` to drill into individual group membership after the sanity check.
+
+## Human vs System Users
+
+AEM contains two types of users:
+
+| Type | JCR primaryType | Description |
+|------|----------------|-------------|
+| Human users | `rep:User` | Real accounts: admin, authors, anonymous, custom users |
+| System/service users | `rep:SystemUser` | Internal AEM service accounts (workflow, replication, DAM, etc.) |
+
+- `aem_list_users` — returns both types (170+ accounts on a typical install)
+- `aem_list_human_users` — returns only `rep:User` accounts (typically 3–10)
 
 ## New-User Notifications
 
@@ -222,10 +255,12 @@ npm run dev
 ```
 aem-mcp/
 ├── src/
-│   ├── index.ts          # MCP server entry point (stdio transport)
-│   ├── aem-client.ts     # AEM REST API client, auth, and all API functions
-│   └── tools.ts          # MCP tool definitions and request handlers
-├── .env.example          # Environment variable template
+│   ├── index.ts            # MCP server entry point (stdio transport)
+│   ├── aem-client.ts       # AEM REST API client, auth, and all API functions
+│   ├── tools.ts            # MCP tool definitions: pages, assets, CFs, OSGi, sanity check
+│   ├── directory.ts        # QueryBuilder logic for users and groups
+│   └── directory-tools.ts  # MCP tool definitions: users and groups
+├── .env.example            # Environment variable template
 ├── package.json
 └── tsconfig.json
 ```

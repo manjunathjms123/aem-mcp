@@ -89,12 +89,29 @@ async function groupsContaining(uuid: string) {
 
 // ─── Users ───────────────────────────────────────────────────────────────────
 
-export async function listUsers(filter?: string, limit?: number, offset?: number, humanOnly?: boolean) {
+export async function listUsers(filter?: string, limit?: number, offset?: number) {
   const hits = await queryHits({
     path: USERS_ROOT,
     type: 'rep:User',
-    // Exact primaryType match excludes rep:SystemUser subtypes when humanOnly is set
-    ...(humanOnly ? { property: 'jcr:primaryType', 'property.value': 'rep:User' } : {}),
+    ...nameFilter(filter),
+    'p.limit': clampLimit(limit),
+    'p.offset': offset ?? 0,
+    'p.hits': 'full',
+  });
+  return {
+    returned: hits.length,
+    offset: offset ?? 0,
+    users: hits.map(summarizeAuthorizable),
+  };
+}
+
+export async function listHumanUsers(filter?: string, limit?: number, offset?: number) {
+  // Exact jcr:primaryType match excludes rep:SystemUser (a subtype of rep:User)
+  const hits = await queryHits({
+    path: USERS_ROOT,
+    type: 'rep:User',
+    property: 'jcr:primaryType',
+    'property.value': 'rep:User',
     ...nameFilter(filter),
     'p.limit': clampLimit(limit),
     'p.offset': offset ?? 0,

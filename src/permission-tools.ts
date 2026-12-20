@@ -1,6 +1,6 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { listUsers, getUser, listGroups, getGroup } from './directory.js';
+import { listUsers, listHumanUsers, getUser, listGroups, getGroup } from './permission.js';
 
 function textResult(data: unknown) {
   return {
@@ -44,15 +44,43 @@ export function registerDirectoryTools(server: McpServer): void {
           .min(0)
           .optional()
           .describe('Number of users to skip for pagination (default 0)'),
-        human_only: z
-          .boolean()
-          .optional()
-          .describe('When true, excludes system/service users (rep:SystemUser) and returns only human user accounts. Defaults to false.'),
       },
     },
-    async ({ filter, limit, offset, human_only }) => {
+    async ({ filter, limit, offset }) => {
       try {
-        return textResult(await listUsers(filter, limit, offset, human_only));
+        return textResult(await listUsers(filter, limit, offset));
+      } catch (err) {
+        return errorResult(String(err));
+      }
+    }
+  );
+
+  server.registerTool(
+    'aem_list_human_users',
+    {
+      description:
+        'List only human AEM user accounts, excluding all system/service users (rep:SystemUser). Optionally filter by a part of the user ID (case-insensitive).',
+      inputSchema: {
+        filter: z
+          .string()
+          .optional()
+          .describe('Text to match within the user ID, e.g. "john"'),
+        limit: z
+          .number()
+          .int()
+          .optional()
+          .describe('Maximum number of users to return (1-200, default 50)'),
+        offset: z
+          .number()
+          .int()
+          .min(0)
+          .optional()
+          .describe('Number of users to skip for pagination (default 0)'),
+      },
+    },
+    async ({ filter, limit, offset }) => {
+      try {
+        return textResult(await listHumanUsers(filter, limit, offset));
       } catch (err) {
         return errorResult(String(err));
       }
