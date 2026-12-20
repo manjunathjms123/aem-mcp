@@ -34,7 +34,6 @@ A [Model Context Protocol](https://modelcontextprotocol.io) (MCP) server that co
 
 **Users & Groups**
 - List all AEM users (human + system) via the Granite Security API
-- List human-only user accounts (excludes `rep:SystemUser` service accounts)
 - Get a specific user's profile, group memberships, and account status
 - List AEM groups
 - Get group membership details (members + parent groups)
@@ -166,7 +165,6 @@ Restart Claude Desktop after saving the configuration.
 | Tool | Description |
 |------|-------------|
 | `aem_list_users` | List all AEM users (human + system); supports search and pagination |
-| `aem_list_human_users` | List only human user accounts, excluding system/service users (`rep:SystemUser`) |
 | `aem_get_user` | Get a specific user: path, creation info, disabled status, profile, and group memberships |
 | `aem_list_groups` | List AEM groups; supports search and pagination |
 | `aem_get_group` | Get a specific group: member count, resolved members, and parent groups |
@@ -203,7 +201,6 @@ Once connected, you can ask Claude things like:
 
 **Users & Groups**
 - *"List all AEM users"*
-- *"List human users only"*
 - *"Get details for the replication-receiver user"*
 - *"Show me the details for the administrators group"*
 - *"Who is in the content-authors group?"*
@@ -219,22 +216,10 @@ The `aem_sanity_check` tool runs 6 checks in parallel and returns a consolidated
 | `osgi_bundles` | Total / active / fragment / problem bundle count |
 | `content_pages` | Top-level `cq:Page` sites under /content |
 | `dam_assets` | Total asset count in /content/dam |
-| `users` | Total users, human users, system users, disabled accounts |
+| `users` | Total user count |
 | `groups` | Total group count and all group names |
 
 Use `aem_get_group` to drill into individual group membership after the sanity check.
-
-## Human vs System Users
-
-AEM contains two types of users:
-
-| Type | JCR primaryType | Description |
-|------|----------------|-------------|
-| Human users | `rep:User` | Real accounts: admin, authors, anonymous, custom users |
-| System/service users | `rep:SystemUser` | Internal AEM service accounts (workflow, replication, DAM, etc.) |
-
-- `aem_list_users` — returns both types (170+ accounts on a typical install)
-- `aem_list_human_users` — returns only `rep:User` accounts (typically 3–10)
 
 ## New-User Notifications
 
